@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STT — Transkrypcja Mowy</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #0f1117;
+      color: #e2e8f0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      padding: 2rem;
+    }
+
+    h1 {
+      font-size: 1.8rem;
+      font-weight: 700;
+      margin-bottom: 0.25rem;
+      letter-spacing: -0.5px;
+    }
+    .subtitle { color: #718096; font-size: 0.9rem; margin-bottom: 2rem; }
+
+    /* Settings panel */
+    .settings {
+      display: flex;
+      gap: 1rem;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-bottom: 2rem;
+    }
+    .settings label { font-size: 0.8rem; color: #a0aec0; display: flex; flex-direction: column; gap: 4px; }
+    .settings select {
+      background: #1a1d27;
+      color: #e2e8f0;
+      border: 1px solid #2d3748;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    /* Record button */
+    .btn-record {
+      width: 100px;
+      height: 100px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      font-size: 2rem;
+      transition: transform 0.15s, box-shadow 0.15s;
+      background: #2d3748;
+      color: #fff;
+      margin-bottom: 1.2rem;
+    }
+    .btn-record:hover { transform: scale(1.05); }
+    .btn-record.recording {
+      background: #e53e3e;
+      animation: pulse 1.2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(229,62,62,0.5); }
+      50%       { box-shadow: 0 0 0 16px rgba(229,62,62,0); }
+    }
+
+    /* Status */
+    .status {
+      font-size: 0.85rem;
+      color: #718096;
+      min-height: 1.2rem;
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #718096;
+    }
+    .dot.active { background: #e53e3e; }
+
+    /* Visualizer */
+    canvas {
+      display: block;
+      width: 320px;
+      height: 60px;
+      border-radius: 8px;
+      background: #1a1d27;
+      margin-bottom: 2rem;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    canvas.visible { opacity: 1; }
+
+    /* Transcript */
+    .transcript-box {
+      width: 100%;
+      max-width: 640px;
+      min-height: 140px;
+      background: #1a1d27;
+      border: 1px solid #2d3748;
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+      font-size: 1rem;
+      line-height: 1.6;
+      resize: vertical;
+      color: #e2e8f0;
+      font-family: inherit;
+      white-space: pre-wrap;
+    }
+    .transcript-box:focus { outline: none; border-color: #4a5568; }
+    .transcript-header {
+      width: 100%;
+      max-width: 640px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.4rem;
+    }
+    .transcript-header span { font-size: 0.75rem; color: #718096; }
+    .btn-copy {
+      font-size: 0.75rem;
+      background: none;
+      border: 1px solid #2d3748;
+      color: #a0aec0;
+      border-radius: 5px;
+      padding: 3px 10px;
+      cursor: pointer;
+    }
+    .btn-copy:hover { border-color: #4a5568; color: #e2e8f0; }
+
+    /* Loader */
+    .loader {
+      display: none;
+      width: 28px; height: 28px;
+      border: 3px solid #2d3748;
+      border-top-color: #4299e1;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      margin: 0 auto;
+    }
+    .loader.show { display: block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .lang-info { font-size: 0.75rem; color: #718096; margin-top: 0.4rem; text-align: right; width: 100%; max-width: 640px; }
+  </style>
+</head>
+<body>
+  <h1>🎙 Transkrypcja Mowy</h1>
+  <p class="subtitle">Nagrywaj głos — Whisper zamieni go w tekst</p>
+
+  <!-- Ustawienia -->
+  <div class="settings">
+    <label>
+      Model
+      <select id="selModel">
+        <option value="tiny">tiny (najszybszy)</option>
+        <option value="base" selected>base (zalecany)</option>
+        <option value="small">small</option>
+        <option value="medium">medium</option>
+        <option value="large">large (najdokładniejszy)</option>
+      </select>
+    </label>
+    <label>
+      Język
+      <select id="selLang">
+        <option value="auto">Auto-detect</option>
+        <option value="pl" selected>Polski</option>
+        <option value="en">English</option>
+        <option value="de">Deutsch</option>
+        <option value="fr">Français</option>
+        <option value="es">Español</option>
+        <option value="uk">Українська</option>
+      </select>
+    </label>
+    <label>
+      Zadanie
+      <select id="selTask">
+        <option value="transcribe">Transkrypcja</option>
+        <option value="translate">Tłumaczenie (EN)</option>
+      </select>
+    </label>
+  </div>
+
+  <!-- Przycisk nagrywania -->
+  <button class="btn-record" id="btnRecord" title="Kliknij aby nagrać">🎤</button>
+
+  <!-- Status -->
+  <div class="status" id="status">
+    <span class="dot" id="dot"></span>
+    <span id="statusText">Gotowy do nagrywania</span>
+  </div>
+
+  <!-- Wizualizator -->
+  <canvas id="visualizer" width="640" height="120"></canvas>
+
+  <!-- Loader -->
+  <div class="loader" id="loader"></div>
+
+  <!-- Transkrypcja -->
+  <div class="transcript-header">
+    <span>Transkrypcja</span>
+    <button class="btn-copy" id="btnCopy">Kopiuj</button>
+  </div>
+  <textarea class="transcript-box" id="transcript" placeholder="Wynik transkrypcji pojawi się tutaj..." readonly></textarea>
+  <div class="lang-info" id="langInfo"></div>
+
+  <script>
+    const btnRecord = document.getElementById('btnRecord');
+    const statusText = document.getElementById('statusText');
+    const dot = document.getElementById('dot');
+    const transcript = document.getElementById('transcript');
+    const loader = document.getElementById('loader');
+    const canvas = document.getElementById('visualizer');
+    const ctx = canvas.getContext('2d');
+    const langInfo = document.getElementById('langInfo');
+
+    let mediaRecorder = null;
+    let chunks = [];
+    let isRecording = false;
+    let animFrame = null;
+    let analyser = null;
+
+    // --- Wizualizacja fali dźwiękowej ---
+    function drawVisualizer() {
+      if (!analyser) return;
+      const bufferLength = analyser.frequencyBinCount;
+      const dataArray = new Uint8Array(bufferLength);
+      analyser.getByteTimeDomainData(dataArray);
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#e53e3e';
+      ctx.beginPath();
+
+      const sliceWidth = canvas.width / bufferLength;
+      let x = 0;
+      for (let i = 0; i < bufferLength; i++) {
+        const v = dataArray[i] / 128.0;
+        const y = (v * canvas.height) / 2;
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        x += sliceWidth;
+      }
+      ctx.lineTo(canvas.width, canvas.height / 2);
+      ctx.stroke();
+      animFrame = requestAnimationFrame(drawVisualizer);
+    }
+
+    function stopVisualizer() {
+      if (animFrame) { cancelAnimationFrame(animFrame); animFrame = null; }
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      canvas.classList.remove('visible');
+    }
+
+    // --- Nagrywanie ---
+    btnRecord.addEventListener('click', async () => {
+      if (isRecording) {
+        mediaRecorder.stop();
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const audioCtx = new AudioContext();
+        const source = audioCtx.createMediaStreamSource(stream);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 2048;
+        source.connect(analyser);
+
+        mediaRecorder = new MediaRecorder(stream);
+        chunks = [];
+        mediaRecorder.ondataavailable = e => chunks.push(e.data);
+
+        mediaRecorder.onstart = () => {
+          isRecording = true;
+          btnRecord.classList.add('recording');
+          btnRecord.textContent = '⏹';
+          dot.classList.add('active');
+          statusText.textContent = 'Nagrywanie...';
+          canvas.classList.add('visible');
+          drawVisualizer();
+        };
+
+        mediaRecorder.onstop = async () => {
+          isRecording = false;
+          btnRecord.classList.remove('recording');
+          btnRecord.textContent = '🎤';
+          dot.classList.remove('active');
+          stopVisualizer();
+          stream.getTracks().forEach(t => t.stop());
+
+          const blob = new Blob(chunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+          await sendAudio(blob);
+        };
+
+        mediaRecorder.start();
+      } catch (err) {
+        setStatus(`Błąd mikrofonu: ${err.message}`, true);
+      }
+    });
+
+    // --- Wysyłka do API ---
+    async function sendAudio(blob) {
+      setStatus('Przetwarzanie...', false);
+      loader.classList.add('show');
+      transcript.value = '';
+      langInfo.textContent = '';
+
+      const form = new FormData();
+      form.append('file', blob, 'recording.webm');
+      form.append('model', document.getElementById('selModel').value);
+      form.append('language', document.getElementById('selLang').value);
+      form.append('task', document.getElementById('selTask').value);
+
+      try {
+        const res = await fetch('/transcribe', { method: 'POST', body: form });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({ detail: res.statusText }));
+          throw new Error(err.detail || res.statusText);
+        }
+        const data = await res.json();
+        transcript.value = data.text.trim();
+        if (data.language) langInfo.textContent = `Wykryty język: ${data.language}`;
+        setStatus('Gotowy do nagrywania', false);
+      } catch (err) {
+        setStatus(`Błąd: ${err.message}`, true);
+      } finally {
+        loader.classList.remove('show');
+      }
+    }
+
+    function setStatus(msg, isError) {
+      statusText.textContent = msg;
+      statusText.style.color = isError ? '#fc8181' : '#718096';
+    }
+
+    // --- Kopiowanie ---
+    document.getElementById('btnCopy').addEventListener('click', () => {
+      if (!transcript.value) return;
+      navigator.clipboard.writeText(transcript.value).then(() => {
+        const btn = document.getElementById('btnCopy');
+        btn.textContent = 'Skopiowano!';
+        setTimeout(() => btn.textContent = 'Kopiuj', 1500);
+      });
+    });
+  </script>
+</body>
+</html>

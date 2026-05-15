@@ -1,0 +1,61 @@
+# Claude Code
+.claude/
+
+# Prodready (zawiera wewnętrzne narzędzia i konfiguracje redakcji)
+.prodready/
+AGENTS.md
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.pyw
+
+# Packaging
+*.egg-info/
+dist/
+build/
+wheels/
+
+# Environment
+.env
+.env.production
+.env.local
+.env.*.local
+
+# Testing & coverage
+.pytest_cache/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+coverage.json
+
+# Type checking & linting
+.mypy_cache/
+.ruff_cache/
+
+# Docker
+.docker/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Style rules (zawierają wewnętrzne wytyczne redakcji)
+style-rules.txt
+style_rules.txt
+*.style-rules
+
+# Logi i dane tymczasowe
+*.log
+logs/
